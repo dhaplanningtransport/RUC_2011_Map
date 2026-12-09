@@ -22,7 +22,7 @@
   // ---- Settings: change these only if your names differ ----
   const TILE_FOLDER  = 'Tiles';       // folder of XYZ tiles, saved next to this page
   const MIN_ZOOM = 0, MAX_ZOOM = 3;    // must match the zooms used in QGIS
-  const SOURCE_LAYER = 'ruc';         // layer name used when the tiles were made in QGIS
+  const SOURCE_LAYER = '2011 Rural-Urban Classification';         // layer name used when the tiles were made in QGIS
   const F_OA = 'OA11CD', F_CODE = 'RUC11CD', F_NAME = 'RUC11'; // column names
   // -----------------------------------------------------------
 
@@ -32,9 +32,11 @@
     ['C1', '#6baed6', 'Urban city and town'],
     ['C2', '#c6dbef', 'Urban city and town in a sparse setting'],
     ['D1', '#006d2c', 'Rural town and fringe'],
-    ['D2', '#41ab5d', 'Rural town and fringe in a sparse setting'],
-    ['E1', '#a1d99b', 'Rural village and dispersed'],
-    ['E2', '#e5f5e0', 'Rural village and dispersed in a sparse setting']
+    ['D2', '#74c476', 'Rural town and fringe in a sparse setting'],
+    ['E1', '#e6550d', 'Rural village'],
+    ['E2', '#fdae6b', 'Rural village in a sparse setting'],
+    ['F1', '#756bb1', 'Rural hamlets and isolated dwellings'],
+    ['F2', '#cbc9e2', 'Rural hamlets and isolated dwellings in a sparse setting']
   ];
 
   const base = location.href.replace(/[^/]*$/, '');
