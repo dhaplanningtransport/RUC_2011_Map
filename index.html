@@ -42,8 +42,8 @@
   ];
 
 
-  // ---- Tile repair: QGIS can write tiny areas in a form MapLibre rejects ("unknown command"),
-  //      which makes it drop whole tiles. This removes those empty bits before drawing. ----
+  // ---- Tile repair: QGIS writes some tiny areas with empty or missing shapes, which makes
+  //      MapLibre reject whole tiles ("unknown command"). This removes them before drawing. ----
   function cleanTile(b) {
     function rd(p){let r=0,sh=0,x;do{x=b[p++];r+=(x&127)*2**sh;sh+=7}while(x&128);return [r,p];}
     class W{constructor(n){this.a=new Uint8Array(n||1024);this.p=0}
@@ -60,15 +60,18 @@
       const L=new W(end-vs+64);
       fields(vs,end,(lf,lw,lst,lvs,lend)=>{
         if(lf!=2||lw!=2){L.raw(lst,lend);return;}
-        const F=new W(lend-lvs+16);
+        const F=new W(lend-lvs+16); let pts=0, type=0;
         fields(lvs,lend,(ff,fw,fst,fvs,fend)=>{
+          if(ff==3&&fw==0){type=rd(fvs)[0];}
           if(ff!=4||fw!=2){F.raw(fst,fend);return;}
           const G=new W(fend-fvs+8);let p=fvs;
           while(p<fend){let c;[c,p]=rd(p);const id=c&7,n=c>>>3,s=p;
-            if(id==1||id==2){for(let i=0;i<n*2;i++)[,p]=rd(p);if(n==0)continue;}
+            if(id==1||id==2){for(let i=0;i<n*2;i++)[,p]=rd(p);if(n==0)continue;pts+=n;}
+            else if(id!=7) break;
             G.v(c);G.raw(s,p);}
           F.msg(4,G);});
-        L.msg(2,F);});
+        if(pts>0 && type>0) L.msg(2,F);   // drop areas QGIS shrank to nothing
+      });
       out.msg(3,L);});
     return out.a.slice(0,out.p);
   }
@@ -85,7 +88,7 @@
   colour.push('#999999');
 
   const map = new maplibregl.Map({
-    container: 'map', center: [-1.5, 52.8], zoom: 6,
+    container: 'map', center: [-1.5, 52.8], zoom: 7, minZoom: MIN_ZOOM,
     style: {
       version: 8,
       sources: {
