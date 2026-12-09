@@ -23,7 +23,9 @@
   const TILE_FOLDER  = 'Tiles';       // folder of XYZ tiles, saved next to this page
   const MIN_ZOOM = 0, MAX_ZOOM = 3;    // must match the zooms used in QGIS
   const SOURCE_LAYER = '2011 Rural-Urban Classification';         // layer name used when the tiles were made in QGIS
-  const F_OA = 'OA11CD', F_CODE = 'RUC11CD', F_NAME = 'RUC11'; // column names
+  const F_OA   = 'JoinedOA_Rural-Urban_OA11CD';   // column names, exactly as in the tiles
+  const F_CODE = 'JoinedOA_Rural-Urban_RUC11CD';
+  const F_NAME = 'JoinedOA_Rural-Urban_RUC11';
   // -----------------------------------------------------------
 
   const classes = [
@@ -39,6 +41,43 @@
     ['F2', '#cbc9e2', 'Rural hamlets and isolated dwellings in a sparse setting']
   ];
 
+
+  // ---- Tile repair: QGIS can write tiny areas in a form MapLibre rejects ("unknown command"),
+  //      which makes it drop whole tiles. This removes those empty bits before drawing. ----
+  function cleanTile(b) {
+    function rd(p){let r=0,sh=0,x;do{x=b[p++];r+=(x&127)*2**sh;sh+=7}while(x&128);return [r,p];}
+    class W{constructor(n){this.a=new Uint8Array(n||1024);this.p=0}
+      g(n){if(this.p+n>this.a.length){const c=new Uint8Array(Math.max(this.a.length*2,this.p+n));c.set(this.a.subarray(0,this.p));this.a=c}}
+      v(n){this.g(10);while(n>127){this.a[this.p++]=(n%128)|128;n=Math.floor(n/128)}this.a[this.p++]=n}
+      raw(s,e){this.g(e-s);this.a.set(b.subarray(s,e),this.p);this.p+=e-s}
+      msg(f,w){this.v((f<<3)|2);this.v(w.p);this.g(w.p);this.a.set(w.a.subarray(0,w.p),this.p);this.p+=w.p}}
+    function fields(s,e,cb){let p=s;while(p<e){const st=p;let t;[t,p]=rd(p);const f=t>>>3,w=t&7;let vs=p;
+      if(w==0){[,p]=rd(p);}else if(w==2){let l;[l,p]=rd(p);vs=p;p+=l;}else if(w==5)p+=4;else if(w==1)p+=8;else throw new Error('bad tile');
+      cb(f,w,st,vs,p);}}
+    const out=new W(b.length+64);
+    fields(0,b.length,(f,w,st,vs,end)=>{
+      if(f!=3||w!=2){out.raw(st,end);return;}
+      const L=new W(end-vs+64);
+      fields(vs,end,(lf,lw,lst,lvs,lend)=>{
+        if(lf!=2||lw!=2){L.raw(lst,lend);return;}
+        const F=new W(lend-lvs+16);
+        fields(lvs,lend,(ff,fw,fst,fvs,fend)=>{
+          if(ff!=4||fw!=2){F.raw(fst,fend);return;}
+          const G=new W(fend-fvs+8);let p=fvs;
+          while(p<fend){let c;[c,p]=rd(p);const id=c&7,n=c>>>3,s=p;
+            if(id==1||id==2){for(let i=0;i<n*2;i++)[,p]=rd(p);if(n==0)continue;}
+            G.v(c);G.raw(s,p);}
+          F.msg(4,G);});
+        L.msg(2,F);});
+      out.msg(3,L);});
+    return out.a.slice(0,out.p);
+  }
+  maplibregl.addProtocol('clean', async (params, abortController) => {
+    const r = await fetch(params.url.replace('clean://', ''), { signal: abortController.signal });
+    if (!r.ok) return { data: new ArrayBuffer(0) };   // no tile here (e.g. sea) – show nothing
+    return { data: cleanTile(new Uint8Array(await r.arrayBuffer())).buffer };
+  });
+
   const base = location.href.replace(/[^/]*$/, '');
 
   const colour = ['match', ['slice', ['to-string', ['get', F_CODE]], 0, 2]];
@@ -52,7 +91,7 @@
       sources: {
         osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
                tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' },
-        ruc: { type: 'vector', tiles: [base + TILE_FOLDER + '/{z}/{x}/{y}.pbf'],
+        ruc: { type: 'vector', tiles: ['clean://' + base + TILE_FOLDER + '/{z}/{x}/{y}.pbf'],
                minzoom: MIN_ZOOM, maxzoom: MAX_ZOOM,
                attribution: 'Rural Urban Classification 2011: ONS / Defra, OGL v3.0' }
       },
