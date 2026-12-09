@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rural Urban Classification 2011 – Output Areas</title>
+<link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #legend { position: absolute; bottom: 30px; left: 10px; background: #fff; padding: 10px 12px;
+            border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); font-size: 12px; line-height: 1.6; }
+  #legend b { display: block; margin-bottom: 4px; }
+  #legend span { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: middle; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legend"><b>Rural Urban Classification 2011</b></div>
+<script>
+  // ---- Settings: change these only if your names differ ----
+  const TILE_FOLDER  = 'tiles';       // folder of XYZ tiles, saved next to this page
+  const MIN_ZOOM = 0, MAX_ZOOM = 3;    // must match the zooms used in QGIS
+  const SOURCE_LAYER = 'ruc';         // layer name used when the tiles were made in QGIS
+  const F_OA = 'OA11CD', F_CODE = 'RUC11CD', F_NAME = 'RUC11'; // column names
+  // -----------------------------------------------------------
+
+  const classes = [
+    ['A1', '#08306b', 'Urban major conurbation'],
+    ['B1', '#2171b5', 'Urban minor conurbation'],
+    ['C1', '#6baed6', 'Urban city and town'],
+    ['C2', '#c6dbef', 'Urban city and town in a sparse setting'],
+    ['D1', '#006d2c', 'Rural town and fringe'],
+    ['D2', '#41ab5d', 'Rural town and fringe in a sparse setting'],
+    ['E1', '#a1d99b', 'Rural village and dispersed'],
+    ['E2', '#e5f5e0', 'Rural village and dispersed in a sparse setting']
+  ];
+
+  const base = location.href.replace(/[^/]*$/, '');
+
+  const colour = ['match', ['slice', ['to-string', ['get', F_CODE]], 0, 2]];
+  classes.forEach(c => colour.push(c[0], c[1]));
+  colour.push('#999999');
+
+  const map = new maplibregl.Map({
+    container: 'map', center: [-1.5, 52.8], zoom: 6,
+    style: {
+      version: 8,
+      sources: {
+        osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+               tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' },
+        ruc: { type: 'vector', tiles: [base + TILE_FOLDER + '/{z}/{x}/{y}.pbf'],
+               minzoom: MIN_ZOOM, maxzoom: MAX_ZOOM,
+               attribution: 'Rural Urban Classification 2011: ONS / Defra, OGL v3.0' }
+      },
+      layers: [
+        { id: 'osm', type: 'raster', source: 'osm' },
+        { id: 'ruc', type: 'fill', source: 'ruc', 'source-layer': SOURCE_LAYER,
+          paint: { 'fill-color': colour, 'fill-opacity': 0.6 } },
+        { id: 'ruc-line', type: 'line', source: 'ruc', 'source-layer': SOURCE_LAYER, minzoom: 10,
+          paint: { 'line-color': '#333', 'line-width': 0.3, 'line-opacity': 0.5 } }
+      ]
+    }
+  });
+  map.addControl(new maplibregl.NavigationControl());
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }));
+
+  map.on('click', 'ruc', e => {
+    const p = e.features[0].properties;
+    new maplibregl.Popup().setLngLat(e.lngLat)
+      .setHTML(`<b>Output Area:</b> ${p[F_OA] ?? '–'}<br><b>Classification:</b> ${p[F_CODE] ?? ''} – ${p[F_NAME] ?? ''}`)
+      .addTo(map);
+  });
+  map.on('mouseenter', 'ruc', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'ruc', () => map.getCanvas().style.cursor = '');
+
+  const legend = document.getElementById('legend');
+  classes.forEach(c => legend.insertAdjacentHTML('beforeend',
+    `<div><span style="background:${c[1]}"></span>${c[0]} – ${c[2]}</div>`));
+</script>
+</body>
+</html>
